@@ -1,0 +1,4 @@
+{"version":6,"configurePresets":[{
+  "name":"vs", "generator":"Visual Studio 18 2026",
+  "binaryDir":"D:/04_Dev/0/blab"
+}]}
