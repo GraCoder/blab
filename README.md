@@ -1,6 +1,8 @@
 # BLab · Blender 几何实验
 
-用 Visual Studio 2026 打开 [BLab.slnx](D:/04_Dev/0/blab/BLab.slnx)，选择 x64 Debug。建议从 005_Manifold 开始。也可以直接运行 [Debug 目录](D:/04_Dev/0/blab/bin/Debug) 中的 exe。
+用 Visual Studio 2026 打开 [BLab.slnx](D:/04_Dev/0/blab/BLab.slnx)，选择 x64 Debug。建议从 026_SimpleDeform 开始（005_Manifold 依赖暂缺，未编译）。也可以直接运行 [Debug 目录](D:/04_Dev/0/blab/bin/Debug) 中的 exe。
+
+每个 case 的用途、参数与自检说明见 [Cases.md](Cases.md)（索引），源码同名 md 在 cases 目录下。
 
 OSG Trackball 使用左键旋转、中键平移、滚轮缩放、空格复位。数字键从 1 开始选择场景，左右方向键循环切换，Esc 退出。窗口标题列出可用视图，控制台输出当前选择。黄色点线关闭深度测试，方便检查模型背面的交线。
 
@@ -12,10 +14,10 @@ OSG Trackball 使用左键旋转、中键平移、滚轮缩放、空格复位。
 | [001](cases/001_Viewer.cpp) | 进入 [draw](viewer/View.cpp)，看一组线段如何成为 osg::Geometry，红绿蓝对应 XYZ。 |
 | [002](cases/002_CreateCube.cpp) | 在 cube 中看 8 个顶点如何按位编号，6 个面拆成 12 个三角形。线框包含对角线。 |
 | [003](cases/003_TwoCubes.cpp) | 按 1 看两输入，2 和 3 各看一个。B 相对 A 平移 (0.8, -0.6, 0.7)。 |
-| [004](cases/004_TriangleIntersection.cpp) | 在第二次求交时进入 [math_geom.cc](C:/Users/t/dev/blender/source/blender/blenlib/intern/math_geom.cc#L2344)。side 保存平面方程值，range 是两段在交线方向上的投影。公共段端点为 (0, ±1, 0)。该函数对共面输入返回 false，不能据此判断共面区域是否重叠。 |
+| [004](cases/004_TriangleIntersection.cpp) | 在第二次求交时进入 [math_geom.cc](third_party/blender/source/blender/blenlib/intern/math_geom.cc#L2344)。side 保存平面方程值，range 是两段在交线方向上的投影。公共段端点为 (0, ±1, 0)。该函数对共面输入返回 false，不能据此判断共面区域是否重叠。 |
 | [005](cases/005_Manifold.cpp) | 1 差集、2 并集、3 交集、4 输入。先预测重叠体积 1.2 × 1.4 × 1.3 = 2.184，再检查 Volume。GetMeshGL 输出的顶点按 numProp 跨步读取。 |
 | [006](cases/006_BooleanDebug.cpp) | 1 输入、2 命中的三角形、3 叠加交线、4 单看交线。检查 144 对三角形，交线总长应为 7.8。黄点包含三角化引入的分段点。 |
-| [007](cases/007_BMesh.cpp) | 在 p=p->next 处跟踪 [BMLoop](C:/Users/t/dev/blender/source/blender/bmesh/bmesh_class.hh)。按 1 至 3 看起点和出边。每条边只有一个面，radial_next 指向自身。这里只手工连接单面局部结构，没有分配完整 BMesh。 |
+| [007](cases/007_BMesh.cpp) | 在 p=p->next 处跟踪 [BMLoop](third_party/blender/source/blender/bmesh/bmesh_class.hh)。按 1 至 3 看起点和出边。每条边只有一个面，radial_next 指向自身。这里只手工连接单面局部结构，没有分配完整 BMesh。 |
 
 ## 交互实验（x64 Debug）
 
@@ -45,13 +47,13 @@ OSG Trackball 使用左键旋转、中键平移、滚轮缩放、空格复位。
 | [022_Inset](cases/022_Inset.cpp) | 调整顶面内插厚度与深度。 |
 | [023_Subdivide](cases/023_Subdivide.cpp) | 调节切割次数与平滑度，观察每面生成的四边形。 |
 | [024_Decimate](cases/024_Decimate.cpp) | Collapse 调球面折叠比例，Planar 和 Unsubdivide 在 96 面立方体上演示平面融并与反细分。 |
-| [025_BooleanExact](cases/025_BooleanExact.cpp) | 平移第二个立方体，对比精确差、并、交。默认交集体积 2.184。 |
+| [025_BoxBoolean](cases/025_BoxBoolean.cpp) | 平移第二个立方体，对比精确差、并、交。默认交集体积 2.184。 |
 
 013 和 015 直接调用提取的 Blender BLI 函数，可从 C++ 单步进入 math_geom.cc。吸附目标搜索以及 BVH 的中位数建树、遍历由案例实现。015 使用射线盒和射线三角形求交函数。
 
-014 和 016 至 025 使用 [BlenderLab.cpp](viewer/BlenderLab.cpp) 在每个窗口启动一个后台 Blender 5.2 进程。参数定义位于各自的 cpp 文件，算法调用见 [geometry.py](cases/geometry.py) 中的 operations 映射。参数变化时同步计算，返回顶点、原始边和显示用三角形。Edges 仅显示拓扑边，Points 标记顶点，Reset 恢复默认参数。复杂网格可能使滑块响应变慢。退出窗口时后台脚本退出，不保存场景。当前使用官方 Release 版 Blender，Visual Studio 的 F11 只能跟踪本进程中的代码。
+014 和 016 至 025 使用 [BlenderLab.cpp](viewer/BlenderLab.cpp)，参数定义位于各自的 cpp 文件，算法在 [Topology.cpp](viewer/Topology.cpp) 中按案例输入用 C++ 重写自 Blender 源码（三角化、BMesh 建面与分裂、剪裁封口、挤出、倒角、内插、细分、简化、收缩包裹、盒布尔）。参数变化时同步计算，返回顶点、原始边和显示用三角形。Edges 仅显示拓扑边，Points 标记顶点，Reset 恢复默认参数。014 和 016 至 025 全部在本进程内计算，无需后台 Blender 或脚本，可在 Visual Studio 中直接单步。
 
-默认使用构建目录下的 blender-5.2.0-windows-x64/blender.exe。新机器可从 [官方目录](https://download.blender.org/release/Blender5.2/) 下载 Windows x64 ZIP，核对官方 SHA256 后解压到构建目录，或在配置时指定 -DBLENDER_EXECUTABLE=已有安装路径/blender.exe。运行时需保留 cases/geometry.py。--test 会测试每个参数的上下界、各枚举选项和默认值。
+`--test` 会测试每个参数的上下界、各枚举选项和默认值。025 已改为只针对固定轴对齐盒的占位实现，通用精确布尔需 Manifold，见 [Dependencies.md](Dependencies.md)。
 
 ## 026 至 038 修改器实验
 
@@ -65,15 +67,21 @@ OSG Trackball 使用左键旋转、中键平移、滚轮缩放、空格复位。
 | [029_Screw](cases/029_Screw.cpp) | 拖动 XZ 剖面黄点。Shift + 单击在正 X 半平面按高度插点。上下拖表面调螺距，滚轮改分段。螺距为零时只转一圈。 |
 | [030_Weld](cases/030_Weld.cpp) | 拖动右片靠近左片。All 可跨片合并，Connected 只在连通部分内焊接。 |
 | [031_Subsurf](cases/031_Subsurf.cpp) | 拖控制笼的角点，滚轮调层级。比较 Catmull-Clark 与 Simple。 |
-| [032_Skin](cases/032_Skin.cpp) | 移动骨架黄点，Shift + 从节点拖出分支，指向节点滚轮调半径。最多 24 个节点。 |
+| [032_Skin](cases/032_Skin.cpp) | 移动骨架黄点（Y 形 4 点 3 边），指向节点滚轮调半径，Subdivision 叠加 Catmull-Clark 细分。 |
 | [033_SmoothCompare](cases/033_SmoothCompare.cpp) | 上下拖峰值，滚轮调迭代次数。蓝色为普通平滑，橙色为拉普拉斯平滑。Preserve 控制后者的体积保持。 |
-| [034_Remesh](cases/034_Remesh.cpp) | 左右拖动改变两个球的间距，滚轮调体素尺寸。 |
+| [034_Remesh](cases/034_Remesh.cpp) | 左右拖动改变两个球的间距，滚轮调体素尺寸。需要 OpenVDB，暂未编译，见 [Dependencies.md](Dependencies.md)。 |
 | [035_Wireframe](cases/035_Wireframe.cpp) | 左右拖杆件改变粗细，Replace 控制是否保留原始面。 |
 | [036_Array](cases/036_Array.cpp) | 拖末端黄点调间距和高度差，滚轮修改实例数。Step 为 0.75 且 Rise 为 0 时可观察相邻合并。 |
 | [037_EdgeSplit](cases/037_EdgeSplit.cpp) | 上下拖折页改夹角，滚轮改锐边阈值。Separate 沿法线拉开断开的面以显示分离结果。 |
 | [038_Cast](cases/038_Cast.cpp) | 拖中心点移动作用区域，滚轮改半径，切换球、柱、方盒。 |
 
-[ModifierLab.cpp](viewer/ModifierLab.cpp) 的 Cursor 负责屏幕投影、平面拖动和三角形拾取，Editor 管理输入、历史与预览。026 在 C++ 调用由 Extract.cmake 生成的 Deform.inl，正常运行无需启动 Blender。--parity 启动 Blender 对比四种模式、三档强度下的 148 个顶点，允许误差 1e-5。027 至 038 通过 [modifiers.py](cases/modifiers.py) 调用官方 Blender 5.2。每个窗口同时只有一个后台计算，连续拖动时保留最新待算参数，预览可能稍晚更新。Release 可用鼠标和快捷键，ImGui 面板仍限 Debug。
+[ModifierLab.cpp](viewer/ModifierLab.cpp) 的 Cursor 负责屏幕投影、平面拖动和三角形拾取，Editor 管理输入、历史与预览。026 在 C++ 调用由 Extract.cmake 生成的 Deform.inl；027 至 038 的算法在 [NativeModifiers.cpp](viewer/NativeModifiers.cpp)（镜像、实体化、螺旋、焊接、细分、骨架、线框、阵列、锐边分离、投射）和 [Smooth.cpp](viewer/Smooth.cpp)（平滑与拉普拉斯平滑）中直接用 C++ 实现，全部在本进程内同步计算，不再启动后台 Blender。032 的骨架半径可用滚轮调节。034 Remesh 需要 OpenVDB，暂未编译，见 [Dependencies.md](Dependencies.md)。Release 可用鼠标和快捷键，ImGui 面板仍限 Debug。
+
+## 039 等价欧拉角
+
+矩阵分解出的欧拉角不唯一：同一旋转有 `(x, y, z)` 与 `(x+π, π-y, z+π)` 两组解，每组还可加减 2π。每帧独立取“绝对值之和最小”的一组会在角度回绕 ±π、或两组解 L1 大小反转时跳变；按上一帧角度选最近等价解（compatible euler）可保持旋转曲线连续。
+
+[039_CompatibleEuler](cases/039_CompatibleEuler.cpp) 提供三条旋转路径（Z 轴跨 π、俯仰跨万向锁、固定轴大角度扫描），左右视图分别显示当前旋转与上下两排（Naive / Compatible）的 X/Y/Z 角度曲线，橙线标出跳变采样。算法在 [Rotation.cpp](viewer/Rotation.cpp)（XYZ 顺序，R = Rz * Ry * Rx），面板可拖 t、自动播放与切换路径，细节见 [cases/039_CompatibleEuler.md](cases/039_CompatibleEuler.md)。
 
 新项目支持 --test 参数边界测试，以及 --smoke 窗口拖动、撤销和适用的滚轮、插点、分支测试。
 
@@ -81,19 +89,19 @@ OSG Trackball 使用左键旋转、中键平移、滚轮缩放、空格复位。
 
 [修改器源码索引](ModifierCases.md) 包含修改器入口及初步验证结果。
 
-005 直接链接 Blender 依赖目录里的 Manifold 静态库。可对照 [Blender 的适配代码](C:/Users/t/dev/blender/source/blender/geometry/intern/mesh_boolean_manifold.cc) 阅读。示例省略 Mesh 属性转换、修改器和 Exact 求解器。006 用 BLI 独立演示求交，不能视为 Manifold 的内部执行记录。修改输入时同步更新固定测试值。
+005 依赖 Manifold 静态库，本机 vcpkg 前缀暂无该包，因此暂不编译该实验（见 [Dependencies.md](Dependencies.md)）。可对照 Blender 的 `mesh_boolean_manifold.cc` 阅读（仓库未保留该文件）。示例省略 Mesh 属性转换、修改器和 Exact 求解器。006 用 BLI 独立演示求交，不能视为 Manifold 的内部执行记录。修改输入时同步更新固定测试值。
 
-[Extract.cmake](Extract.cmake) 从本地 Blender 5.2 按签名与顶格结束花括号截取九个原函数，写入构建目录 Intersection.cc。#line 保留调试位置。升级 Blender 后应检查提取边界。BLI_assert.cc 单独关闭依赖 Blender 系统模块的回溯。Blender 代码遵循源文件中的 GPL 许可，参见 [COPYING](C:/Users/t/dev/blender/COPYING)。
+[Extract.cmake](Extract.cmake) 从仓库内的 [Blender 源码](third_party/blender/README.md) 提取九个几何函数和五个变形函数，生成 Intersection.cc 与 Deform.inl。#line 保留调试位置。升级 Blender 后应检查提取边界。BLI_assert.cc 单独关闭依赖 Blender 系统模块的回溯。Blender 代码遵循源文件中的 GPL 许可，参见 [COPYING](third_party/blender/COPYING)。其余几何与修改器逻辑按案例输入在 C++ 中改写自对应源码，本地改动不重新编译任何 Blender 模块。
 
 ## 本机重建
 
-在 D:/04_Dev/blab 下运行 PowerShell。预设沿用本机 VS 默认的 x64 平台。OSG_SOURCE_INCLUDE 指向与本机 OSG 匹配的源码 include 目录，补充安装包缺少的 osgViewer/imgui 头文件。OSG 3.9.0 的两种配置都用 /MD，因此 Debug 也链接兼容的 manifold.lib。CMake 自动部署 OSG、OpenThreads、TBB 和 vcpkg 的 z.dll。未修改系统 PATH。
+在 D:/04_Dev/blab 下运行 PowerShell。预设沿用本机 VS 默认的 x64 平台。安装包缺少的两个 ImGui 头文件已放入 [third_party/osgViewer/imgui](third_party/osgViewer/imgui)。CMake 自动部署 OSG、OpenThreads 和 vcpkg 的 z.dll。未修改系统 PATH。第三方依赖见 [Dependencies.md](Dependencies.md)。
 
 ~~~powershell
 & D:/02_SDK/cmake/bin/cmake.exe --preset vs
 & D:/02_SDK/cmake/bin/cmake.exe --build D:/04_Dev/0/blab --config Debug --parallel 5
 & D:/02_SDK/cmake/bin/ctest.exe --test-dir D:/04_Dev/0/blab -C Debug --output-on-failure
-& D:/04_Dev/0/blab/bin/Debug/005_Manifold.exe --smoke
+& D:/04_Dev/0/blab/bin/Debug/026_SimpleDeform.exe --test
 ~~~
 
 CTest 使用 --test 检查计算或场景构造。--smoke 会打开窗口，每个视图绘制两帧后退出。

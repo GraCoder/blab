@@ -5,7 +5,7 @@
 #include <osgViewer/imgui/imgui.h>
 #include <algorithm>
 #include <cmath>
-#include <future>
+#include "Native.h"
 #include <iostream>
 #include <BLI_math_geom.h>
 #include "Deform.inl"
@@ -13,24 +13,23 @@ using namespace lab;
 using Event=osgGA::GUIEventAdapter;
 namespace {
 using Args=std::vector<float>;
-struct Node { P p; float radius=.17f; int parent=0; };
 struct State {
   Args v=Args(4);
-  std::vector<Node> nodes;
-  Args pack() const {
-    Args data=v;
-    for(auto &n:nodes) data.insert(data.end(),{n.p.x(),n.p.y(),n.p.z(),n.radius,float(n.parent)});
-    return data;
-  }
+  Points nodes;
+  std::vector<float> radii;
+  bool operator==(const State &) const=default;
 };
 State initial(const Experiment &e) {
   State s;
   for(size_t i=0;i<e.params.size();++i) s.v[i]=e.params[i].initial;
   switch(e.id) {
-    case 29:s.nodes={{{.72f,0,-1}},{{1,0,-.55f}},{{.93f,0,.25f}},{{.42f,0,.75f}},{{.5f,0,1.15f}}};break;
-    case 31:for(int i=0;i<8;i++) s.nodes.push_back({P(i&1?1:-1,i&2?1:-1,i&4?1:-1)});break;
-    case 32:s.nodes={{{0,0,0},.24f},{{0,0,-1.35f},.28f},{{-1,0,1}},{{1,0,1}}};break;
-    case 38:s.nodes={{{0,0,0}}};break;
+    case 29:s.nodes={{.72f,0,-1},{1,0,-.55f},{.93f,0,.25f},{.42f,0,.75f},{.5f,0,1.15f}};break;
+    case 31:s.nodes=box().vertices;break;
+    case 32:
+      s.nodes={{0,0,-.85f},{0,0,.15f},{-.7f,0,.9f},{.7f,0,.9f}};
+      s.radii={.34f,.27f,.19f,.19f};
+      break;
+    case 38:s.nodes={{0,0,0}};break;
   }
   return s;
 }
@@ -124,43 +123,24 @@ struct Editor {
   int id;
   State state,origin;
   std::vector<State> history;
-  Evaluate evaluate;
   MeshResult mesh;
-  std::future<MeshResult> pending;
-  std::string error;
-  bool queued=false,wire=true,guides=true,drag=false;
+  bool wire=true,guides=true,drag=false;
   int selected=-1,axis=-1;
   float startX=0,startY=0;
-  Editor(const Experiment &e,const char *hint):e(e),hint(hint),id(e.id),state(initial(e)),
-    evaluate(id==26?Evaluate(column):startBlender()) {
-    mesh=evaluate(id,state.pack());
+  Editor(const Experiment &e,const char *hint):e(e),hint(hint),id(e.id),state(initial(e)) {request();}
+  MeshResult evaluate(int number,const Args &args) const {
+    return number==26?column(number,args):modifiers(number,args,state.nodes,state.radii);
   }
-  void request() {
-    error.clear();
-    if(id==26) {mesh=column(id,state.v);return;}
-    if(pending.valid()) {queued=true;return;}
-    pending=std::async(std::launch::async,evaluate,id,state.pack());
-  }
-  bool poll(bool wait=false) {
-    if(!pending.valid() || (!wait && pending.wait_for(std::chrono::seconds(0))!=std::future_status::ready)) return false;
-    try {
-      // 持续拖动时也显示已完成的预览。后续只计算最新的一组参数。
-      mesh=pending.get();
-    } catch(const std::exception &ex) {error=ex.what();}
-    if(queued) {queued=false;request();}
-    return true;
-  }
+  void request() {mesh=evaluate(id,state.v);}
   Points handles() const {
     auto &v=state.v;
-    Points h;
-    for(auto &n:state.nodes) h.push_back(n.p);
+    Points h=state.nodes;
     switch(id) {
       case 26:return {{.8f,0,v[2]},{.8f,0,v[3]},deform({0,0,1.5f},v)};
       case 27:return {{-v[0],0,1}};
       case 28:return {{0,-1,v[0]*(1+v[2])*.5f}};
       case 30:return {{v[0],-1,0},{v[0],1,0}};
       case 33:return {{-.9f,0,v[0]*.8f},{.9f,0,v[0]*.8f}};
-      case 34:return {{v[0]/2,0,.8f}};
       case 35:return {{1,-1,0}};
       case 36:return {P(v[0],0,v[3])*(v[1]-1)/2};
       case 37:return {{1.3f*std::cos(v[0]*.017453293f),0,1.3f*std::sin(v[0]*.017453293f)}};
@@ -187,7 +167,6 @@ struct Editor {
         break;
       case 30:lines={{0,-1,0},{0,1,0},h[0],h[1]};break;
       case 31:for(int i=0;i<8;++i) for(int bit:{1,2,4}) if(!(bit&i)) lines.insert(lines.end(),{h[i],h[i|bit]});break;
-      case 32:for(size_t i=1;i<h.size();i++) lines.insert(lines.end(),{h[state.nodes[i].parent],h[i]});break;
       case 33:for(P p:h) lines.insert(lines.end(),{P(p.x(),0,0),p});break;
       case 36:lines={-h[0],h[0]};break;
       case 37:lines={{0,-1,0},{0,1,0}};break;
@@ -217,25 +196,17 @@ struct Editor {
     P delta=cursor.screen({})-start.screen({});
     if(selected>=0 && !state.nodes.empty()) {
       auto &node=state.nodes[selected];
-      auto p=origin.nodes[selected].p;
+      auto p=origin.nodes[selected];
       delta=cursor.screen(p)-start.screen(p);
       if(id==29) delta=cursor.plane(p,{0,1,0})-start.plane(p,{0,1,0});
       if(axis>=0) for(int i=0;i<3;i++) if(i!=axis) delta[i]=0;
-      node.p=p+delta;
-      for(int i=0;i<3;i++) node.p[i]=std::clamp(node.p[i],-2.f,2.f);
+      node=p+delta;
+      for(int i=0;i<3;i++) node[i]=std::clamp(node[i],-2.f,2.f);
       if(id==29) {
-        node.p.x()=std::max(.08f,node.p.x());
-        float lo=selected?state.nodes[selected-1].p.z()+.04f:-2;
-        float hi=selected+1<int(state.nodes.size())?state.nodes[selected+1].p.z()-.04f:2;
-        node.p.z()=std::clamp(node.p.z(),lo,hi);
-      }
-      if(id==32) {
-        for(int i=0;i<int(state.nodes.size());++i) {
-          if(i!=selected && (node.p-state.nodes[i].p).length()<.12f) {
-            node.p=selected<int(history.back().nodes.size())?p:state.nodes[node.parent].p+P(0,0,.45f);
-            break;
-          }
-        }
+        node.x()=std::max(.08f,node.x());
+        float lo=selected?state.nodes[selected-1].z()+.04f:-2;
+        float hi=selected+1<int(state.nodes.size())?state.nodes[selected+1].z()-.04f:2;
+        node.z()=std::clamp(node.z(),lo,hi);
       }
     } else switch(id) {
       case 26:if(selected==0 || selected==1) set(selected+2,v[selected+2]+delta.z());
@@ -245,16 +216,14 @@ struct Editor {
       case 29:set(0,v[0]+dy*.008f);break;
       case 30:set(0,v[0]+delta.x());break;
       case 33:set(0,v[0]+dy*.009f);break;
-      case 34:set(0,v[0]+2*delta.x());break;
       case 35:set(0,v[0]+dx*.002f);break;
       case 36:set(0,v[0]+2*delta.x()/(v[1]-1));set(3,v[3]+2*delta.z()/(v[1]-1));break;
       case 37:set(0,v[0]+dy*.6f);break;
-      case 38:state.nodes[0].p=origin.nodes[0].p+delta;break;
+      case 38:state.nodes[0]=origin.nodes[0]+delta;break;
     }
   }
   bool event(const Event &ev,const osg::Camera &camera,Scene &out) {
     auto type=ev.getEventType();
-    if(type==Event::FRAME) {if(poll()) out=scene();return false;}
     if(type==Event::KEYDOWN) {
       int key=ev.getKey();
       if(!state.nodes.empty() && (key=='x'||(key=='y' && id!=29)||(key=='z' && !(ev.getModKeyMask()&Event::MODKEY_CTRL)))) {
@@ -277,16 +246,17 @@ struct Editor {
       if(ev.getModKeyMask()&Event::MODKEY_ALT) return false;
       float step=ev.getScrollingMotion()==Event::SCROLL_UP?1.f:-1.f;
       if(hit<0 && !cursor.hits(mesh)) return false;
-      State old=state;
-      if(id==32 && hit>=0) {
-        selected=hit;
-        auto &r=state.nodes[hit].radius;
-        r=std::clamp(r+.025f*step,.06f,.4f);
-      } else {
-        int index=(id==31||id==38)?0:(id==29||id==33||id==34||id==36||id==37)?1:-1;
-        if(index<0) return false;
-        set(index,state.v[index]+step*(id==34?.01f:id==38?.1f:id==37?5.f:1.f));
+      if(id==32) {
+        int index=hit>=0?hit:selected;
+        if(index<0 || index>=int(state.radii.size())) return false;
+        State old=state;
+        state.radii[index]=std::clamp(state.radii[index]+step*.04f,.05f,.6f);
+        remember(old);request();out=scene();return true;
       }
+      State old=state;
+        int index=(id==31||id==38)?0:(id==29||id==33||id==36||id==37)?1:-1;
+        if(index<0) return false;
+        set(index,state.v[index]+step*(id==38?.1f:id==37?5.f:1.f));
       remember(old);request();out=scene();return true;
     }
     if(type==Event::PUSH && ev.getButton()==Event::LEFT_MOUSE_BUTTON && !(ev.getModKeyMask()&Event::MODKEY_ALT)) {
@@ -294,23 +264,17 @@ struct Editor {
       if(add && id==29 && state.nodes.size()<32) {
         auto p=cursor.plane({},{0,1,0});
         if(p.x()>.08f && p.x()<2 && std::abs(p.z())<1.95f) {
-          for(auto &n:state.nodes) if(std::abs(n.p.z()-p.z())<.05f) return true;
+          for(auto &n:state.nodes) if(std::abs(n.z()-p.z())<.05f) return true;
           remember(state);
-          auto it=std::lower_bound(state.nodes.begin(),state.nodes.end(),p.z(),[](auto &n,float z){return n.p.z()<z;});
+          auto it=std::lower_bound(state.nodes.begin(),state.nodes.end(),p.z(),[](auto &n,float z){return n.z()<z;});
           selected=int(it-state.nodes.begin());
-          state.nodes.insert(it,Node{p});request();out=scene();return true;
+          state.nodes.insert(it,p);request();out=scene();return true;
         }
       }
-      if(hit<0 && (!cursor.hits(mesh) || id==31 || id==32)) return false;
+      if(hit<0 && (!cursor.hits(mesh) || id==31)) return false;
       selected=hit;drag=true;startX=cursor.x;startY=cursor.y;
       remember(state);
-      if(add && id==32 && hit>=0 && state.nodes.size()<24) {
-        auto n=state.nodes[hit];
-        n.parent=hit;n.p+=P(0,0,.45f);n.radius=std::max(.06f,n.radius*.8f);
-        selected=int(state.nodes.size());state.nodes.push_back(n);
-      }
       origin=state;
-      if(id==32 && selected!=hit) origin.nodes[selected].p=state.nodes[hit].p;
       out=scene();return true;
     }
     if(drag && (type==Event::DRAG || type==Event::RELEASE)) {
@@ -321,7 +285,7 @@ struct Editor {
       move(cursor,camera);
       if(type==Event::RELEASE) {
         drag=false;
-        if(state.pack()==history.back().pack()) history.pop_back();
+        if(state==history.back()) history.pop_back();
       }
       request();out=scene();return true;
     }
@@ -329,7 +293,6 @@ struct Editor {
   }
   bool panel(Scene &out) {
     ImGui::TextUnformatted(hint);
-    if(id==32) ImGui::TextUnformatted("Wheel on node: radius");
     if(id==33) {
       ImGui::TextUnformatted("Blue: Smooth    Orange: Laplace");
       double volume[2]={};
@@ -355,8 +318,6 @@ struct Editor {
     if(changed) request();
     ImGui::Text("V %d   E %d   F %d",mesh.nv,mesh.ne,mesh.nf);
     if(mesh.volume>=0 && id!=33) ImGui::Text("Volume %.4f",mesh.volume);
-    if(pending.valid()) ImGui::TextUnformatted("Updating...");
-    if(!error.empty()) ImGui::TextWrapped("%s",error.c_str());
     if(draw || changed) out=scene();
     return draw || changed;
   }
@@ -368,39 +329,37 @@ struct Editor {
     bool flip=queue->getCurrentEventState()->getMouseYOrientation()==Event::Y_INCREASING_DOWNWARDS;
     if(flip) y=camera.getViewport()->height()-1-y;
     queue->mouseMotion(x,y);frame();frame();
-    auto before=state.pack();
+    auto before=state;
     auto view=camera.getViewMatrix();
     queue->mouseButtonPress(x,y,1);frame();
     for(int i=1;i<=3;++i) {queue->mouseMotion(x+8*i,y+(flip?-6:6)*i);frame();}
     queue->mouseButtonRelease(x+24,y+(flip?-18:18),1);frame();frame();
-    while(poll(true)) {}
-    if(drag || before==state.pack()) return 7;
+
+    if(drag || before==state) return 7;
     if(camera.getViewMatrix()!=view) return 8;
-    if(!error.empty()) return 9;
-    undo();while(poll(true)) {}
-    if(before!=state.pack() || !error.empty()) return 10;
-    if(id==29 || id==31 || id==32 || id==33 || id==34 || id==36 || id==37 || id==38) {
+    undo();
+    if(before!=state) return 10;
+    if(id==29 || id==31 || id==32 || id==33 || id==36 || id==37 || id==38) {
       queue->mouseMotion(x,y);frame();frame();
       queue->mouseScroll(Event::SCROLL_UP);frame();frame();
-      while(poll(true)) {}
-      if(before==state.pack() || !error.empty()) return 16;
-      undo();while(poll(true)) {}
+
+      if(before==state) return 16;
+      undo();
     }
-    if(id==29 || id==32) {
-      if(id==29) {
+    if(id==29) {
+      {
         auto pt=osg::Vec3d(.65,0,.5)*Cursor(camera,0,0).window;
         x=pt.x();y=flip?camera.getViewport()->height()-1-pt.y():pt.y();
       }
       queue->mouseMotion(x,y);frame();frame();
       queue->mouseButtonPress(x,y,1)->setModKeyMask(Event::MODKEY_SHIFT);frame();
-      if(id==32) queue->mouseMotion(x+44,y+(flip?-28:28));
       frame();
-      queue->mouseButtonRelease(id==32?x+44:x,id==32?y+(flip?-28:28):y,1);frame();frame();
-      while(poll(true)) {}
-      if(state.nodes.size()!=h.size()+1 || !error.empty()) return 17;
-      undo();while(poll(true)) {}
+      queue->mouseButtonRelease(x,y,1);frame();frame();
+
+      if(state.nodes.size()!=h.size()+1) return 17;
+      undo();
     }
-    return before==state.pack() && error.empty()?0:10;
+    return before==state?0:10;
   }
   int test() {
     for(size_t i=0;i<e.params.size();i++) {
@@ -408,7 +367,7 @@ struct Editor {
       Args tests={p.lo,p.hi};
       if(p.choices) for(int k=1;k<int(p.hi);k++) tests.push_back(float(k));
       for(float v:tests) {
-        auto args=state.pack();args[i]=v;
+        auto args=state.v;args[i]=v;
         auto m=evaluate(id,args);
         if(!m.nf || m.triangles.empty()) return 11;
         for(auto point:m.vertices) if(!std::isfinite(point.length2())) return 12;
@@ -423,24 +382,10 @@ struct Editor {
     }
     return 0;
   }
-  int parity() {
-    auto reference=startBlender();
-    for(int mode=0;mode<4;++mode) for(float amount:{-.65f,0.f,1.1f}) {
-      Args v={amount,float(mode),-.8f,1.2f};
-      auto actual=column(26,v),expected=reference(26,v);
-      if(actual.nv!=expected.nv) return 18;
-      for(int i=0;i<actual.nv;i++) if((actual.vertices[i]-expected.vertices[i]).length()>1e-5f) {
-        std::cerr<<"Mode "<<mode<<" amount "<<amount<<" vertex "<<i<<std::endl;
-        return 19;
-      }
-    }
-    return 0;
-  }
 };
 }
 int runModifier(int argc,char **argv,const Experiment &e,const char *hint) try {
   Editor editor(e,hint);
-  if(e.id==26 && argc>1 && std::string(argv[1])=="--parity") return editor.parity();
   if(argc>1 && std::string(argv[1])=="--test") if(int code=editor.test()) return code;
   return show(argc,argv,{editor.scene()},[&](Scene &s){return editor.panel(s);},
     [&](auto &ev,auto &c,Scene &s){return editor.event(ev,c,s);},

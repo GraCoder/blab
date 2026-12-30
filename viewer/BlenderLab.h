@@ -1,13 +1,11 @@
 #pragma once
 #include "View.h"
-#include <memory>
+
 struct MeshResult {
   int nv=0,ne=0,nf=0;
   float volume=-1;
   lab::Points vertices,edges,triangles;
 };
-using Evaluate=std::function<MeshResult(int,const std::vector<float>&)>;
-Evaluate startBlender();
 struct Param {
   const char *label;
   float initial,lo,hi;

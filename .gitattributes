@@ -1,0 +1,2 @@
+third_party/blender/** -text
+third_party/osgViewer/imgui/** -text

@@ -1,5 +1,6 @@
 # 只编译实验使用的函数，避免引入完整的 Blender 运行环境。
-set(output "// SPDX-License-Identifier: GPL-2.0-or-later
+set(output "// SPDX-FileCopyrightText: 2001-2002 NaN Holding BV. All rights reserved.
+// SPDX-License-Identifier: GPL-2.0-or-later
 #include <algorithm>
 #include <BLI_math_geom.h>
 #include <BLI_math_vector.h>
@@ -45,7 +46,8 @@ extract(math_geom "float closest_to_line_segment_v3")
 extract(math_geom "bool isect_ray_aabb_v3_simple")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/Intersection.cc" CONTENT "${output}}
 " @ONLY)
-set(output "// SPDX-License-Identifier: GPL-2.0-or-later
+set(output "// SPDX-FileCopyrightText: 2005 Blender Authors
+// SPDX-License-Identifier: GPL-2.0-or-later
 #include <BLI_math_vector.h>
 #include <BLI_utildefines.h>
 #define BEND_EPS 0.000001f
